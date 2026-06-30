@@ -1,0 +1,310 @@
+Ansible Commands:
+
+Step 1: Verify Your EC2 Instance
+
+Open AWS Console → EC2 → Instances.
+
+Check for ansible-main:
+
+ Instance State = Running
+ Public IPv4 Address exists (example: 13.233.xx.xx)
+ Security Group allows SSH (Port 22) from your IP or 0.0.0.0/0 (for learning)
+
+Tell me if all three are true.
+
+Step 2: Verify the Username
+
+What OS did you select?
+
+Ubuntu → Username = ubuntu
+Amazon Linux → Username = ec2-user
+
+Since you mentioned you recreated it as Ubuntu, you should use:
+
+ubuntu
+Step 3: Configure PuTTY
+
+Open PuTTY.
+
+Session
+
+Host Name:
+
+ubuntu@YOUR_PUBLIC_IP
+
+Example:
+
+ubuntu@13.233.45.67
+
+Port:
+
+22
+
+Connection type:
+
+SSH
+Load the Private Key
+
+On the left:
+
+Connection
+    ↓
+SSH
+    ↓
+Auth
+    ↓
+Credentials
+
+Click:
+
+Browse
+
+Select:
+
+ansible-main.ppk
+
+Do not select the .pem file.
+
+Save the Session (Optional)
+
+Go back to:
+
+Session
+
+In:
+
+Saved Sessions
+
+type:
+
+ansible-main
+
+Click:
+
+Save
+
+Now you won't have to configure it again.
+
+Connect
+
+Click:
+
+Open
+
+The first time you'll see a security alert.
+
+Click:
+
+Accept
+If It Doesn't Connect
+
+Please tell me exactly which error you see.
+
+Common errors include:
+
+Error 1
+Network error: Connection timed out
+
+Usually means:
+
+Wrong Public IP
+Security Group doesn't allow port 22
+Instance not running
+Error 2
+Server refused our key
+
+Usually means:
+
+Wrong .ppk
+.ppk generated from a different .pem
+Error 3
+Access denied
+
+Usually means:
+
+Wrong username (ubuntu vs ec2-user)
+Error 4
+No supported authentication methods available
+
+Usually means:
+
+Private key not loaded in PuTTY
+--------------------------------------------------------
+
+Goal
+             Ansible_Main
+                  │
+          ansible-playbook
+           /              \
+          ▼                ▼
+      Laptop1          Laptop2
+          │                │
+      file1 created    file1 created
+
+This will help you understand the core idea of Ansible.
+
+Step 1: Install Ansible on Ansible_Main ONLY
+
+SSH into ansible-main.
+
+Run:
+
+sudo apt update
+sudo apt install ansible -y
+
+Verify:
+
+ansible --version
+Step 2: Copy the Private Key to ansible-main
+
+Remember:
+
+Your laptop currently has:
+
+laptop1.pem
+laptop2.pem
+
+These keys are on your Windows PC, not on the EC2 instance.
+
+We need them on ansible-main.
+
+Simplest method
+
+From Windows PowerShell:
+
+scp -i ansible-main.pem laptop1.pem ubuntu@<ANSIBLE_PUBLIC_IP>:~
+
+Then:
+
+scp -i ansible-main.pem laptop2.pem ubuntu@<ANSIBLE_PUBLIC_IP>:~
+
+Now SSH back into ansible-main.
+
+Run:
+
+ls
+
+You should see:
+
+laptop1.pem
+laptop2.pem
+Step 3: Secure the Keys
+
+Run:
+
+chmod 400 laptop1.pem
+chmod 400 laptop2.pem
+Step 4: Test SSH
+
+From ansible-main:
+
+ssh -i laptop1.pem ubuntu@<LAPTOP1_PUBLIC_IP>
+
+If successful:
+
+ubuntu@laptop1:~$
+
+Type:
+
+exit
+
+Now test Laptop2:
+
+ssh -i laptop2.pem ubuntu@<LAPTOP2_PUBLIC_IP>
+
+Exit.
+
+If both work, Ansible will work too.
+
+Step 5: Create Inventory
+
+Create a file:
+
+nano inventory
+
+Paste:
+
+[laptops]
+laptop1 ansible_host=<LAPTOP1_PUBLIC_IP> ansible_user=ubuntu ansible_ssh_private_key_file=~/laptop1.pem
+
+laptop2 ansible_host=<LAPTOP2_PUBLIC_IP> ansible_user=ubuntu ansible_ssh_private_key_file=~/laptop2.pem
+
+Save:
+
+Ctrl + O
+Enter
+Ctrl + X
+Step 6: Test Ansible
+
+Run:
+
+ansible -i inventory laptops -m ping
+
+Expected:
+
+laptop1 | SUCCESS
+laptop2 | SUCCESS
+
+If you get this, congratulations! 🎉
+
+Ansible is now controlling both servers.
+
+Step 7: Create Your First Playbook
+
+Create:
+
+nano create_file.yml
+
+Paste:
+
+---
+- hosts: laptops
+  become: yes
+
+  tasks:
+    - name: Create file1
+      file:
+        path: /home/ubuntu/file1
+        state: touch
+
+Save.
+
+Step 8: Run the Playbook
+ansible-playbook -i inventory create_file.yml
+
+Expected:
+
+PLAY [laptops]
+
+TASK [Create file1]
+changed: [laptop1]
+changed: [laptop2]
+
+PLAY RECAP
+
+laptop1 : ok=1 changed=1
+laptop2 : ok=1 changed=1
+Step 9: Verify
+
+SSH into Laptop1:
+
+ls
+
+You'll see:
+
+file1
+
+Now SSH into Laptop2:
+
+ls
+
+You'll also see:
+
+file1
+🎯 What You Just Did
+
+One command:
+
+ansible-playbook -i inventory create_file.yml
+
+created the same file on two different servers simultaneously.
